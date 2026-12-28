@@ -79,7 +79,16 @@ public final class MainActivity extends Activity {
         releasePlayers();
         root=vertical();root.setBackgroundColor(BG);root.setPadding(dp(12),dp(10),dp(12),dp(8));
         LinearLayout top=horizontal();
-        LinearLayout titles=vertical();titles.addView(label("GMP CCTV",25,TEXT,true));titles.addView(label("VIDEOVIGILANCIA MULTIMARCA",10,ACCENT,true));
+        ImageView logo=new ImageView(this);
+        logo.setImageResource(R.drawable.gmp_logo);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        logo.setBackground(shape(Color.WHITE,12,0));
+        logo.setPadding(dp(5),dp(5),dp(5),dp(5));
+        logo.setContentDescription("Logo de Panadería y Pastelería");
+        LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(dp(54),dp(54));
+        logoParams.setMargins(0,0,dp(9),0);
+        top.addView(logo,logoParams);
+        LinearLayout titles=vertical();titles.addView(label("GMP CCTV",23,TEXT,true));titles.addView(label("VIDEOVIGILANCIA",10,ACCENT,true));
         top.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
         top.addView(button("+ Cámara",true,()->edit(null)),new LinearLayout.LayoutParams(-2,dp(44)));
         fullWidth(root,top);spacer(root,8);
@@ -186,7 +195,12 @@ public final class MainActivity extends Activity {
         String version="";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
         fullWidth(content,label("Versión instalada "+version,14,MUTED,false));spacer(content,6);
         fullWidth(content,button("Buscar actualización",true,()->updates.check(true)));spacer(content,8);
-        fullWidth(content,label("GMP CCTV comprueba automáticamente las versiones publicadas al abrir o volver a la aplicación.",13,MUTED,false));spacer(content,20);
+        fullWidth(content,label("GMP CCTV comprueba automáticamente las versiones publicadas al abrir o volver a la aplicación.",13,MUTED,false));
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            spacer(content,8);
+            fullWidth(content,label("APK de prueba con firma temporal. Las actualizaciones sin desinstalar requieren la firma estable de GMP CCTV.",13,MUTED,false));
+        }
+        spacer(content,20);
         fullWidth(content,label("Integraciones de nube",21,TEXT,true));spacer(content,8);
         for(int i=0;i<4;i++){
             LinearLayout item=vertical();item.setPadding(dp(12),dp(9),dp(12),dp(9));item.setBackground(shape(PANEL,10,BORDER));

@@ -19,6 +19,8 @@ if ($LASTEXITCODE -ne 0) { throw "No se pudieron consultar los secretos; verific
 
 if (($required | Where-Object { $_ -notin $existing }).Count -eq 0) {
     Write-Host "Firma ya configurada. No se modifico ninguna clave." -ForegroundColor Green
+    & gh workflow run android.yml --repo $repo --ref main
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo iniciar la publicacion automatica; la firma permanece configurada." }
     exit 0
 }
 if (($required | Where-Object { $_ -in $existing }).Count -gt 0) {
@@ -62,6 +64,9 @@ try {
         $process.Dispose()
     }
     Write-Host "Firma estable configurada. Conserva el archivo privado y su contrasena para futuras actualizaciones." -ForegroundColor Green
+    & gh workflow run android.yml --repo $repo --ref main
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo iniciar la publicacion automatica; la firma permanece configurada." }
+    Write-Host "Compilacion firmada iniciada en GitHub Actions." -ForegroundColor Green
 } finally {
     Remove-Item Env:GMP_STORE_PASSWORD -ErrorAction SilentlyContinue
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)

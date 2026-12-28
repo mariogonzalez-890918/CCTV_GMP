@@ -2,9 +2,11 @@
 
 Aplicación Android independiente de videovigilancia multimarca. Repositorio único: [CCTV_GMP](https://github.com/mariogonzalez-890918/CCTV_GMP).
 
-## Estado de 0.1.0
+## Estado de 0.1.1
 
 **Base de pruebas técnicas, no versión de integración P2P terminada.**
+
+Logo original de GMP integrado en el icono de Android y la cabecera de la aplicación.
 
 - Visor simultáneo RTSP (H.264, según las capacidades de Media3 y del teléfono).
 - Cuadrículas 1, 4, 9 y 16; ampliación individual, audio de una cámara, reconexión.
@@ -45,11 +47,13 @@ El APK de debug es exclusivamente de pruebas: no debe distribuirse como la versi
 - GMP_KEY_ALIAS
 - GMP_KEY_PASSWORD
 
-Nunca subir la clave ni contraseñas a Git. Para cada nueva versión:
+Nunca subir la clave ni contraseñas a Git. En Windows se puede utilizar [el configurador de firma](tools/CONFIGURAR_FIRMA_WINDOWS.ps1) para guardar los secretos en GitHub Actions sin publicarlos. La clave y contraseña deben conservarse en una copia privada. Ejecutarlo una vez, no en cada actualización.
+
+Para cada nueva versión:
 1. Incrementar versionCode, actualizar versionName (tres enteros separados por puntos) en app/build.gradle y actualizar CHANGELOG.md.
-2. Hacer commit y crear la etiqueta coincidente (por ejemplo v0.1.1).
-3. GitHub Actions compila y valida, firma con la clave estable y publica GMP_CCTV.apk en Releases.
+2. Hacer commit en main (también se admite una etiqueta vX.Y.Z para una versión firmada).
+3. GitHub Actions compila, prueba y valida. Con los cuatro secretos de firma configurados, publica GMP_CCTV.apk en una release estable vX.Y.Z. Si no hay secretos, solo publica una release preliminar prueba-X.Y.Z, con firma de depuración temporal. No sobrescribe releases existentes.
 4. Los usuarios reciben el aviso en la app al abrirla, descargan directamente y confirman en el instalador de Android. La primera vez podría ser necesario habilitar la instalación desde GMP CCTV.
-5. Los datos permanecen si la firma y el package ID son los mismos. No cambiar la clave.
+5. Los datos permanecen si la firma y el package ID son los mismos. No cambiar la clave. Al pasar de una APK de pruebas con firma temporal a producción, puede requerirse una única desinstalación, que elimina los datos locales. Las preliminares no se ofrecen mediante el actualizador estable.
 
 El actualizador solo acepta releases no preliminares, etiquetas semánticas, el asset exacto GMP_CCTV.apk con digest SHA-256 proporcionado por GitHub, versión superior y certificado idéntico.

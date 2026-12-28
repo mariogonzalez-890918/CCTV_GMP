@@ -1,7 +1,12 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#0B1120" android:pathData="M0,0H108V108H0Z"/>
-    <path android:fillColor="#38D9B5" android:pathData="M54,12L91,27V53C91,74 74,90 54,98C34,90 17,74 17,53V27Z"/>
-    <path android:fillColor="#0B1120" android:pathData="M54,19L84,31V53C84,69 71,83 54,90C37,83 24,69 24,53V31Z"/>
-    <path android:fillColor="#38D9B5" android:pathData="M32,40H62V65H32ZM65,46L77,39V66L65,59Z"/>
-    <path android:fillColor="#0B1120" android:pathData="M47,45a8,8 0,1 0,0 16a8,8 0,1 0,0 -16"/>
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <size android:width="108dp" android:height="108dp"/>
+            <solid android:color="#FFFFFF"/>
+            <corners android:radius="18dp"/>
+        </shape>
+    </item>
+    <item android:width="78dp" android:height="76dp" android:gravity="center">
+        <bitmap android:src="@drawable/gmp_logo" android:gravity="fill" android:filter="true"/>
+    </item>
+</layer-list>
