@@ -1,0 +1,45 @@
+name: Publicar APK de prueba 0.1.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publicar-prueba.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Descargar APK de la compilación verificada
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p preview
+          gh run download 52355958890 --repo "$REPO" --name GMP_CCTV_prueba_no_publicar --dir preview
+          test -s preview/app-debug.apk
+          mv preview/app-debug.apk preview/GMP_CCTV_0.1.0_PRUEBA.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose preview/GMP_CCTV_0.1.0_PRUEBA.apk
+          sha256sum preview/GMP_CCTV_0.1.0_PRUEBA.apk
+      - name: Publicar Release preliminar
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="prueba-0.1.0"
+          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+            echo "La versión de prueba ya existe. No se modifica."
+            exit 0
+          fi
+          notes="$RUNNER_TEMP/notas-prueba.md"
+          cat > "$notes" <<'END'
+          Versión preliminar de GMP CCTV 0.1.0.
+
+          APK de prueba generada y compilada en GitHub Actions (run 52355958890).
+          Incluye interfaz, registro cifrado y visor RTSP compatible con H.264.
+          El acceso remoto por las nubes de DMSS, Tapo, ArchLive/Uniarch y Yoosee no está integrado.
+          Firmada con certificado de depuración: no distribuir como versión definitiva. Si la firma definitiva es distinta, habrá que desinstalar esta prueba antes de instalar la versión de producción (se borrarán los datos guardados en la prueba).
+          END
+          gh release create "$tag" preview/GMP_CCTV_0.1.0_PRUEBA.apk --repo "$REPO" --target e354adefe26bede79f88b9146aadae52c7bffa88 --prerelease --title "GMP CCTV 0.1.0 — APK de prueba" --notes-file "$notes"
