@@ -3,6 +3,7 @@ package mx.gmp.cctv;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -22,7 +23,6 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.rtsp.RtspMediaSource;
 import androidx.media3.ui.PlayerView;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -46,10 +46,45 @@ public final class MainActivity extends Activity {
         store=new CameraStore(this);
         try{cameras=store.load();}catch(Exception e){storageOk=false;toast("No se pudo abrir el registro cifrado. No se sobrescribirá.");}
         updates=new UpdateManager(this);
+        if(cameras.isEmpty())tab="platforms";
+        if(state!=null)tab=state.getString("tab",tab);
         render();
     }
     @Override protected void onStart(){super.onStart();started=true;render();}
-    @Override protected void onResume(){super.onResume();updates.resumed();}
+    @Override protected void onResume(){
+        super.onResume();
+        if(handleSharedIntent())return;
+        if(tab.equals("platforms"))render();
+        updates.resumed();
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        out.putString("tab",tab);
+        super.onSaveInstanceState(out);
+    }
+    private boolean handleSharedIntent(){
+        Intent intent=getIntent();
+        if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return false;
+        // Consume the intent so an orientation change or resume cannot import twice.
+        setIntent(new Intent(this,MainActivity.class));
+        String stream=null;
+        try {
+            if("text/plain".equals(intent.getType())){
+                CharSequence text=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+                if(text!=null&&text.length()<=4096)stream=RtspImport.parse(text.toString());
+            }
+        } catch(RuntimeException ignored){}
+        focused=null;tab="platforms";render();
+        if(stream==null){
+            new AlertDialog.Builder(this).setTitle("Enlace no compatible")
+                .setMessage("Este contenido no es una URL RTSP directa. Una invitación o un ID de la nube de otra aplicación requiere el SDK del fabricante. No se guardó ni se envió ningún dato.")
+                .setPositiveButton("Entendido",null).show();
+        } else edit(null,CameraStore.BRANDS.length-1,stream);
+        return true;
+    }
     @Override protected void onStop(){started=false;releasePlayers();super.onStop();}
     @Override protected void onDestroy(){releasePlayers();updates.close();super.onDestroy();}
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
@@ -90,13 +125,17 @@ public final class MainActivity extends Activity {
         top.addView(logo,logoParams);
         LinearLayout titles=vertical();titles.addView(label("GMP CCTV",23,TEXT,true));titles.addView(label("VIDEOVIGILANCIA",10,ACCENT,true));
         top.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
-        top.addView(button("+ Cámara",true,()->edit(null)),new LinearLayout.LayoutParams(-2,dp(44)));
+        top.addView(button("Vincular",true,()->switchTab("platforms")),new LinearLayout.LayoutParams(-2,dp(44)));
         fullWidth(root,top);spacer(root,8);
         LinearLayout body=vertical();
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
-        if(tab.equals("live")) live(body);else if(tab.equals("devices")) devices(body);else settings(body);
+        if(tab.equals("live"))live(body);
+        else if(tab.equals("platforms"))platforms(body);
+        else if(tab.equals("devices"))devices(body);
+        else settings(body);
         LinearLayout nav=horizontal();
         addRowButton(nav,"En vivo",tab.equals("live"),()->switchTab("live"));
+        addRowButton(nav,"Vincular",tab.equals("platforms"),()->switchTab("platforms"));
         addRowButton(nav,"Equipos",tab.equals("devices"),()->switchTab("devices"));
         addRowButton(nav,"Ajustes",tab.equals("settings"),()->switchTab("settings"));
         fullWidth(root,nav);setContentView(root);
@@ -116,8 +155,9 @@ public final class MainActivity extends Activity {
         if(cameras.isEmpty()){
             LinearLayout empty=vertical();empty.setGravity(Gravity.CENTER);empty.setPadding(dp(16),dp(16),dp(16),dp(16));empty.setBackground(shape(PANEL,15,BORDER));
             TextView title=label("Sin cámaras registradas",20,TEXT,true);title.setGravity(Gravity.CENTER);empty.addView(title);
-            spacer(empty,8);TextView msg=label("Agrega un equipo con RTSP compatible. Las conexiones de nube están pendientes del SDK de cada fabricante.",14,MUTED,false);msg.setGravity(Gravity.CENTER);empty.addView(msg);spacer(empty,18);
-            empty.addView(button("Agregar cámara",true,()->edit(null)));
+            spacer(empty,8);TextView msg=label("Consulta las aplicaciones instaladas en Vincular. La conexión por cuenta de fabricante aún no está disponible.",14,MUTED,false);msg.setGravity(Gravity.CENTER);empty.addView(msg);spacer(empty,18);
+            empty.addView(button("Vincular aplicaciones",true,()->switchTab("platforms")));
+            spacer(empty,8);empty.addView(button("Agregar RTSP directo (opcional)",false,()->edit(null)));
             body.addView(empty,new LinearLayout.LayoutParams(-1,0,1));return;
         }
         int pages=Math.max(1,(cameras.size()+count-1)/count);page=Math.min(page,pages-1);
@@ -178,9 +218,51 @@ public final class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         LinearLayout content=vertical();scroll.addView(content);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));return content;
     }
+    private void platforms(LinearLayout body){
+        LinearLayout content=scroll(body);
+        LinearLayout heading=horizontal();
+        heading.addView(label("Vincular aplicaciones",20,TEXT,true),new LinearLayout.LayoutParams(0,-2,1));
+        heading.addView(button("Detectar",false,()->render()),new LinearLayout.LayoutParams(-2,dp(42)));
+        fullWidth(content,heading);spacer(content,6);
+        int installed=0;
+        for(PlatformRegistry.Platform p:PlatformRegistry.Platform.values()){
+            if(PlatformRegistry.installed(getPackageManager(),p))installed++;
+        }
+        fullWidth(content,label(installed+" de 4 aplicaciones detectadas · 0 cuentas vinculadas",13,ACCENT,true));
+        spacer(content,6);
+        fullWidth(content,label("GMP CCTV detecta las apps de tu teléfono, no sus sesiones privadas. La vinculación de cuentas está pendiente del SDK autorizado de cada marca.",13,MUTED,false));
+        spacer(content,12);
+        for(PlatformRegistry.Platform p:PlatformRegistry.Platform.values()){
+            boolean present=PlatformRegistry.installed(getPackageManager(),p);
+            LinearLayout card=vertical();card.setPadding(dp(12),dp(11),dp(12),dp(10));card.setBackground(shape(PANEL,12,BORDER));
+            LinearLayout line=horizontal();
+            line.addView(label(p.label,16,TEXT,true),new LinearLayout.LayoutParams(0,-2,1));
+            line.addView(label(present?"Instalada":"No detectada",12,present?ACCENT:MUTED,true));
+            fullWidth(card,line);spacer(card,5);
+            fullWidth(card,label("Cuenta: no vinculada · "+p.sdk,12,MUTED,false));
+            spacer(card,7);
+            fullWidth(card,button("Ver vinculación",false,()->platformDetail(p,present)));
+            fullWidth(content,card);spacer(content,8);
+        }
+        spacer(content,8);fullWidth(content,label("RTSP directo (opcional)",17,TEXT,true));
+        spacer(content,5);fullWidth(content,label("Si un equipo ofrece una URL RTSP, puedes compartirla desde otra aplicación a GMP CCTV o registrarla directamente.",13,MUTED,false));
+        spacer(content,8);fullWidth(content,button("Agregar enlace RTSP",false,()->edit(null,CameraStore.BRANDS.length-1,"")));
+    }
+    private void platformDetail(PlatformRegistry.Platform p,boolean present){
+        String installation=present?"La aplicación está instalada.":"La aplicación no está detectada en este perfil del teléfono.";
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this)
+            .setTitle(p.label)
+            .setMessage(installation+"\n\nLa sesión de la otra app no es accesible. Para vincular tu cuenta y ver cámaras remotamente, GMP CCTV necesita acceso autorizado a "+p.sdk+". Aún no hay una conexión disponible.\n\nSi tu equipo tiene un enlace RTSP directo, puedes agregarlo como alternativa; no es vinculación de cuenta.")
+            .setNegativeButton("Cerrar",null)
+            .setPositiveButton("Agregar RTSP (opcional)",(d,w)->edit(null,p.brandIndex,""));
+        dialog.show();
+    }
     private void devices(LinearLayout body){
         LinearLayout content=scroll(body);fullWidth(content,label("Equipos registrados",21,TEXT,true));spacer(content,8);
-        if(cameras.isEmpty())fullWidth(content,label("Aún no hay equipos. Usa + Cámara para registrar el primero.",14,MUTED,false));
+        if(cameras.isEmpty())fullWidth(content,label("Aún no hay equipos registrados.",14,MUTED,false));
+        spacer(content,8);
+        fullWidth(content,button("Agregar RTSP directo",false,()->edit(null)));
+        spacer(content,8);
         for(CameraStore.Camera c:cameras){
             LinearLayout card=vertical();card.setPadding(dp(12),dp(12),dp(12),dp(10));card.setBackground(shape(PANEL,12,BORDER));
             fullWidth(card,label(c.name,17,TEXT,true));fullWidth(card,label(c.brand+" · "+(c.location.isEmpty()?"Sin ubicación":c.location)+" · RTSP",13,MUTED,false));
@@ -213,15 +295,17 @@ public final class MainActivity extends Activity {
         e.setInputType(secret?InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_CLASS_TEXT);
         e.setTextColor(TEXT);e.setHintTextColor(MUTED);return e;
     }
-    private void edit(CameraStore.Camera existing){
+    private void edit(CameraStore.Camera existing){edit(existing,0,"");}
+    private void edit(CameraStore.Camera existing,int initialBrand,String initialUri){
         if(!storageOk){toast("El registro cifrado no está disponible.");return;}
         LinearLayout form=vertical();form.setPadding(dp(20),dp(2),dp(20),dp(2));
         Spinner brand=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,CameraStore.BRANDS);brand.setAdapter(adapter);
         if(existing!=null){for(int i=0;i<CameraStore.BRANDS.length;i++)if(CameraStore.BRANDS[i].equals(existing.brand))brand.setSelection(i);}
+        else brand.setSelection(initialBrand);
         form.addView(label("Marca",13,MUTED,true));form.addView(brand);
         EditText name=field(this,"Nombre de la cámara",existing==null?"":existing.name,false);
         EditText location=field(this,"Ubicación (opcional)",existing==null?"":existing.location,false);
-        EditText uri=field(this,"URL RTSP completa",existing==null?"":existing.uri,true);
+        EditText uri=field(this,"URL RTSP completa",existing==null?initialUri:existing.uri,true);
         form.addView(name);form.addView(location);form.addView(uri);
         CheckBox reveal=new CheckBox(this);reveal.setText("Mostrar URL");reveal.setOnCheckedChangeListener((b,checked)->{uri.setInputType(checked?InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI:InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);uri.setSelection(uri.length());});form.addView(reveal);
         form.addView(label("Por ahora solo RTSP directo. La cuenta en la nube de la marca aún no se puede vincular.",12,MUTED,false));
@@ -229,8 +313,7 @@ public final class MainActivity extends Activity {
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String n=name.getText().toString().trim(), u=uri.getText().toString().trim(), loc=location.getText().toString().trim();
             if(n.isEmpty()){name.setError("Es obligatorio");return;}
-            try{URI parsed=new URI(u);if(!"rtsp".equalsIgnoreCase(parsed.getScheme())||parsed.getHost()==null||parsed.getFragment()!=null)throw new Exception();}
-            catch(Exception e){uri.setError("Ingresa una URL RTSP válida");return;}
+            if(RtspImport.parse(u)==null){uri.setError("Ingresa una URL RTSP válida");return;}
             CameraStore.Camera c=existing==null?new CameraStore.Camera(n,brand.getSelectedItem().toString(),loc,u):new CameraStore.Camera(existing.id,n,brand.getSelectedItem().toString(),loc,u);
             List<CameraStore.Camera> next=new ArrayList<>(cameras);
             if(existing==null)next.add(c);else next.set(next.indexOf(existing),c);

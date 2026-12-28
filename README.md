@@ -2,12 +2,14 @@
 
 Aplicación Android independiente de videovigilancia multimarca. Repositorio único: [CCTV_GMP](https://github.com/mariogonzalez-890918/CCTV_GMP).
 
-## Estado de 0.1.1
+## Estado de 0.1.2
 
 **Base de pruebas técnicas, no versión de integración P2P terminada.**
 
 Logo original de GMP integrado en el icono de Android y la cabecera de la aplicación.
 
+- Pantalla Vincular: detección de las cuatro aplicaciones instaladas mediante visibilidad limitada de paquetes; el estado de instalación se distingue del estado de cuenta.
+- Importación de enlaces RTSP explícitos compartidos por otras apps mediante Android, con confirmación y cifrado local. Las invitaciones de nube no se importan.
 - Visor simultáneo RTSP (H.264, según las capacidades de Media3 y del teléfono).
 - Cuadrículas 1, 4, 9 y 16; ampliación individual, audio de una cámara, reconexión.
 - Registro manual, título, ubicación y marca; credenciales cifradas con Android Keystore (no se guardan en GitHub).
