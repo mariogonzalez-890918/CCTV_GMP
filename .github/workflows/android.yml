@@ -1,0 +1,78 @@
+name: Android - compilar y publicar
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Instalar SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Pruebas y compilación
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GMP_CCTV_prueba_no_publicar
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Validar etiqueta
+        shell: bash
+        run: |
+          ver=$(sed -n "s/^[[:space:]]*versionName '\(.*\)'/\1/p" app/build.gradle)
+          [[ "$GITHUB_REF_NAME" == "v$ver" && "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+      - name: Firmar con clave de producción
+        env:
+          GMP_KEYSTORE_B64: ${{ secrets.GMP_KEYSTORE_B64 }}
+          GMP_STORE_PASSWORD: ${{ secrets.GMP_STORE_PASSWORD }}
+          GMP_KEY_ALIAS: ${{ secrets.GMP_KEY_ALIAS }}
+          GMP_KEY_PASSWORD: ${{ secrets.GMP_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${GMP_KEYSTORE_B64:?Falta configurar la clave de firma}"
+          : "${GMP_STORE_PASSWORD:?Falta contraseña de almacén}"
+          : "${GMP_KEY_ALIAS:?Falta alias}"
+          : "${GMP_KEY_PASSWORD:?Falta contraseña de clave}"
+          umask 077
+          export GMP_KEYSTORE="$RUNNER_TEMP/gmp-release.jks"
+          trap 'rm -f "$GMP_KEYSTORE"' EXIT
+          printf '%s' "$GMP_KEYSTORE_B64" | base64 --decode > "$GMP_KEYSTORE"
+          gradle :app:assembleRelease --no-daemon
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/GMP_CCTV.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/GMP_CCTV.apk
+      - name: Publicar versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/GMP_CCTV.apk --verify-tag --title "GMP CCTV $GITHUB_REF_NAME" --notes-file CHANGELOG.md
